@@ -2,16 +2,18 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Текущее время UTC в формате Twitch
 upload = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 for path in Path(".").rglob("*"):
     if path.suffix.lower() not in (".html", ".htm"):
         continue
 
-    content = path.read_text(encoding="utf-8")
+    try:
+        content = path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        continue
 
-    if '"@type":"VideoObject"' not in content and '"@type": "VideoObject"' not in content:
+    if not re.search(r'"@type"\s*:\s*"VideoObject"', content):
         continue
 
     updated, count = re.subn(
@@ -22,4 +24,6 @@ for path in Path(".").rglob("*"):
 
     if count:
         path.write_text(updated, encoding="utf-8")
-        print("Updated:", path, upload)
+        print(f"Updated: {path} -> {upload}")
+    else:
+        print(f"uploadDate not found: {path}")
