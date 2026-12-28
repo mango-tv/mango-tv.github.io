@@ -1,22 +1,9 @@
-
 import re
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 from pathlib import Path
 
-tz = ZoneInfo("Europe/Kyiv")
-now = datetime.now(tz)
-
-# Текущее время Киева
-upload = now.isoformat(timespec="seconds")
-start = upload
-date_published = upload
-
-# Конец текущего дня
-end = now.replace(hour=23, minute=59, second=55, microsecond=0).isoformat()
-
-# Видимая дата
-visible_date = now.strftime("%d-%m-%Y, %H:%M")
+# Текущее время UTC в формате Twitch
+upload = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 for path in Path(".").rglob("*"):
     if path.suffix.lower() not in (".html", ".htm"):
@@ -24,47 +11,15 @@ for path in Path(".").rglob("*"):
 
     content = path.read_text(encoding="utf-8")
 
-    if '"@type": "VideoObject"' not in content:
+    if '"@type":"VideoObject"' not in content and '"@type": "VideoObject"' not in content:
         continue
 
-    content = re.sub(
-        r'"uploadDate"\s*:\s*"[^"]+"',
-        f'"uploadDate": "{upload}"', content
-    )
-
-    content = re.sub(
-        r'"startDate"\s*:\s*"[^"]+"',
-        f'"startDate": "{start}"', content
-    )
-
-    content = re.sub(
-        r'"endDate"\s*:\s*"[^"]+"',
-        f'"endDate": "{end}"', content
-    )
-
-    content = re.sub(
-        r'"datePublished"\s*:\s*"[^"]+"',
-        f'"datePublished": "{date_published}"', content
-    )
-
-    content = re.sub(
-        r'(<div class="sh9">\s*Добавлен:\s*)\d{2}-\d{2}-\d{4},\s*\d{2}:\d{2}',
-        lambda m: m.group(1) + visible_date,
+    updated, count = re.subn(
+        r'("uploadDate"\s*:\s*")[^"]+(")',
+        lambda m: m.group(1) + upload + m.group(2),
         content
     )
 
-    content = re.sub(
-        r'(<time\b[^>]*itemprop="datePublished"[^>]*datetime=")[^"]+(")',
-        lambda m: m.group(1) + date_published + m.group(2),
-        content
-    )
-
-    content = re.sub(
-        r'(<time\b[^>]*itemprop="datePublished"[^>]*datetime="[^"]+"[^>]*>).*?(</time>)',
-        lambda m: m.group(1) + visible_date + m.group(2),
-        content,
-        flags=re.DOTALL
-    )
-
-    path.write_text(content, encoding="utf-8")
-    print("Updated:", path)
+    if count:
+        path.write_text(updated, encoding="utf-8")
+        print("Updated:", path, upload)
