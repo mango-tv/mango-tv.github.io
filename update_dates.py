@@ -2,7 +2,11 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-upload = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+now = datetime.now(timezone.utc)
+
+upload = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+start = upload
+end = now.replace(hour=23, minute=59, second=55, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 for path in Path(".").rglob("*"):
     if path.suffix.lower() not in (".html", ".htm"):
@@ -22,8 +26,20 @@ for path in Path(".").rglob("*"):
         content
     )
 
-    if count:
+    updated, start_count = re.subn(
+        r'("startDate"\s*:\s*")[^"]+(")',
+        lambda m: m.group(1) + start + m.group(2),
+        updated
+    )
+
+    updated, end_count = re.subn(
+        r'("endDate"\s*:\s*")[^"]+(")',
+        lambda m: m.group(1) + end + m.group(2),
+        updated
+    )
+
+    if count or start_count or end_count:
         path.write_text(updated, encoding="utf-8")
-        print(f"Updated: {path} -> {upload}")
+        print(f"Updated: {path} -> uploadDate: {upload}, startDate: {start}, endDate: {end}")
     else:
-        print(f"uploadDate not found: {path}")
+        print(f"Dates not found: {path}")
