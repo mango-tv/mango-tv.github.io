@@ -1,45 +1,64 @@
+
 import re
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
-now = datetime.now(timezone.utc)
+tz = ZoneInfo("Europe/Kyiv")
+now = datetime.now(tz)
 
-upload = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+# Реальное текущее время Киева
+upload = now.isoformat(timespec="seconds")
 start = upload
-end = now.replace(hour=23, minute=59, second=55, microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+date_published = upload
+
+# Видимая дата
+visible_date = now.strftime("%d-%m-%Y, %H:%M")
 
 for path in Path(".").rglob("*"):
     if path.suffix.lower() not in (".html", ".htm"):
         continue
 
-    try:
-        content = path.read_text(encoding="utf-8")
-    except (UnicodeDecodeError, OSError):
+    content = path.read_text(encoding="utf-8")
+
+    if '"@type": "VideoObject"' not in content:
         continue
 
-    if not re.search(r'"@type"\s*:\s*"VideoObject"', content):
-        continue
+    content = re.sub(
+        r'"uploadDate"\s*:\s*"[^"]+"',
+        f'"uploadDate": "{upload}"', content
+    )
 
-    updated, count = re.subn(
-        r'("uploadDate"\s*:\s*")[^"]+(")',
-        lambda m: m.group(1) + upload + m.group(2),
+    content = re.sub(
+        r'"startDate"\s*:\s*"[^"]+"',
+        f'"startDate": "{start}"', content
+    )
+
+    # endDate не изменяем
+
+    content = re.sub(
+        r'"datePublished"\s*:\s*"[^"]+"',
+        f'"datePublished": "{date_published}"', content
+    )
+
+    content = re.sub(
+        r'(<div class="sh9">\s*Добавлен:\s*)\d{2}-\d{2}-\d{4},\s*\d{2}:\d{2}',
+        lambda m: m.group(1) + visible_date,
         content
     )
 
-    updated, start_count = re.subn(
-        r'("startDate"\s*:\s*")[^"]+(")',
-        lambda m: m.group(1) + start + m.group(2),
-        updated
+    content = re.sub(
+        r'(<time\b[^>]*itemprop="datePublished"[^>]*datetime=")[^"]+(")',
+        lambda m: m.group(1) + date_published + m.group(2),
+        content
     )
 
-    updated, end_count = re.subn(
-        r'("endDate"\s*:\s*")[^"]+(")',
-        lambda m: m.group(1) + end + m.group(2),
-        updated
+    content = re.sub(
+        r'(<time\b[^>]*itemprop="datePublished"[^>]*datetime="[^"]+"[^>]*>).*?(</time>)',
+        lambda m: m.group(1) + visible_date + m.group(2),
+        content,
+        flags=re.DOTALL
     )
 
-    if count or start_count or end_count:
-        path.write_text(updated, encoding="utf-8")
-        print(f"Updated: {path} -> uploadDate: {upload}, startDate: {start}, endDate: {end}")
-    else:
-        print(f"Dates not found: {path}")
+    path.write_text(content, encoding="utf-8")
+    print("Updated:", path)
